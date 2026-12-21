@@ -27,7 +27,14 @@ def audio_reaction_candidates(video_path: str | Path, *, max_events: int = 40) -
         "astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-",
         "-f", "null", "-",
     ]
-    completed = subprocess.run(command, capture_output=True, text=True, check=False)
+    completed = subprocess.run(
+        command,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
     if completed.returncode:
         raise RuntimeError(completed.stderr.strip() or "audio analysis failed")
     rows: list[tuple[float, float]] = []

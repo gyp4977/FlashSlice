@@ -23,10 +23,17 @@ def probe_video(video_path: str | Path) -> dict[str, Any]:
     if not path.is_file():
         raise FileNotFoundError(path)
     command = [_binary("ffprobe"), "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)]
-    completed = subprocess.run(command, capture_output=True, text=True, check=False)
+    completed = subprocess.run(
+        command,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
     if completed.returncode:
         raise MediaError(completed.stderr.strip() or "ffprobe failed")
-    raw = json.loads(completed.stdout)
+    raw = json.loads(completed.stdout or "")
     streams = raw.get("streams", [])
     video = next((s for s in streams if s.get("codec_type") == "video"), {})
     audio = next((s for s in streams if s.get("codec_type") == "audio"), {})
@@ -59,7 +66,14 @@ def extract_storyboard(video_path: str | Path, output_dir: str | Path, count: in
         at = min(max(0.0, duration - 0.05), duration * index / max(1, count - 1))
         output = target / f"frame_{index:03d}_{at:.2f}s.jpg"
         command = [_binary("ffmpeg"), "-y", "-ss", f"{at:.3f}", "-i", str(video_path), "-frames:v", "1", "-q:v", "3", str(output)]
-        completed = subprocess.run(command, capture_output=True, text=True, check=False)
+        completed = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
         if completed.returncode:
             raise MediaError(completed.stderr.strip() or f"failed to extract frame at {at}")
         paths.append(str(output.resolve()))

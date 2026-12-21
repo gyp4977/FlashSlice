@@ -36,10 +36,22 @@ class ToolCallingAgent:
         for _ in range(self.max_steps):
             response = self.model_client.respond(state.messages, tool_schemas())
             assistant_message = {key: value for key, value in response.items() if key in {"role", "content", "tool_calls"}}
-            state.messages.append(assistant_message)
             tool_calls = response.get("tool_calls", [])
             if not tool_calls and response.get("tool_call"):
                 tool_calls = [response["tool_call"]]
+            if tool_calls:
+                assistant_message["tool_calls"] = [
+                    {
+                        "id": item.get("id", f"call_{index}"),
+                        "type": "function",
+                        "function": {
+                            "name": item["name"],
+                            "arguments": json.dumps(item.get("arguments", {}), ensure_ascii=False),
+                        },
+                    }
+                    for index, item in enumerate(tool_calls)
+                ]
+            state.messages.append(assistant_message)
             if not tool_calls:
                 return state
             for tool_call in tool_calls:

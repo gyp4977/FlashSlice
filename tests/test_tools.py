@@ -16,3 +16,26 @@ def test_game_detector_returns_explicit_preliminary_status(monkeypatch):
     assert result["status"] == "preliminary"
     assert result["events"] == []
 
+
+def test_probe_video_uses_utf8_subprocess_decoding(monkeypatch, tmp_path):
+    from flashslice import media
+
+    video = tmp_path / "sample.mp4"
+    video.write_bytes(b"video")
+    calls = {}
+
+    class Completed:
+        returncode = 0
+        stderr = ""
+        stdout = '{"streams": [], "format": {"duration": "1.0", "format_name": "mp4"}}'
+
+    def fake_run(*args, **kwargs):
+        calls.update(kwargs)
+        return Completed()
+
+    monkeypatch.setattr(media.subprocess, "run", fake_run)
+    result = media.probe_video(video)
+    assert result["duration"] == 1.0
+    assert calls["encoding"] == "utf-8"
+    assert calls["errors"] == "replace"
+

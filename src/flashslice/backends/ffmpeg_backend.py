@@ -43,7 +43,14 @@ class FFmpegRenderer:
             "-to", str(segment.source_end), "-i", str(source), "-map", "0:v:0?", "-map", "0:a:0?",
             "-c", "copy", str(output),
         ]
-        completed = subprocess.run(command, capture_output=True, text=True, check=False)
+        completed = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
         if completed.returncode:
             raise MediaError(completed.stderr.strip() or "ffmpeg trim failed")
 
@@ -60,14 +67,28 @@ class FFmpegRenderer:
                     "-to", str(segment.source_end), "-i", str(source), "-map", "0:v:0?", "-map", "0:a:0?",
                     "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-ar", "48000", str(part),
                 ]
-                completed = subprocess.run(command, capture_output=True, text=True, check=False)
+                completed = subprocess.run(
+                    command,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    check=False,
+                )
                 if completed.returncode:
                     raise MediaError(completed.stderr.strip() or f"failed to render segment {index}")
                 parts.append(part)
             concat_file = work_dir / "concat.txt"
             concat_file.write_text("\n".join(f"file '{p.as_posix().replace("'", "'\\''")}'" for p in parts), encoding="utf-8")
             command = [shutil.which("ffmpeg") or "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_file), "-c", "copy", str(output)]
-            completed = subprocess.run(command, capture_output=True, text=True, check=False)
+            completed = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
             if completed.returncode:
                 raise MediaError(completed.stderr.strip() or "ffmpeg concat failed")
         finally:

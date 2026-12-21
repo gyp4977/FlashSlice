@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from . import __version__
@@ -10,7 +11,16 @@ from .media import extract_storyboard, probe_video
 from .tools import detect_wangzhe_events_tool
 
 
+def _configure_console_encoding() -> None:
+    """Keep Chinese model/tool output readable on Windows PowerShell."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure:
+            reconfigure(encoding="utf-8", errors="replace")
+
+
 def main() -> int:
+    _configure_console_encoding()
     parser = argparse.ArgumentParser(prog="flashslice")
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", required=True)
