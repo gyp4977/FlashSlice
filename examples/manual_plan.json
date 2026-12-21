@@ -1,0 +1,25 @@
+{
+  "source_video": "data/42683794472-1-192.mp4",
+  "title": "manual first cut",
+  "aspect_ratio": "16:9",
+  "segments": [
+    {
+      "source_start": 0.0,
+      "source_end": 20.0,
+      "role": "main_event",
+      "event_ids": [],
+      "speed": 1.0
+    }
+  ],
+  "transitions": [],
+  "captions": {
+    "enabled": false
+  },
+  "audio": {
+    "keep_original": true
+  },
+  "metadata": {
+    "created_by": "manual"
+  }
+}
+

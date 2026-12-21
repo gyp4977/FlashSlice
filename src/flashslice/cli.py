@@ -1,0 +1,56 @@
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from . import __version__
+from .domain import EditPlan
+from .media import extract_storyboard, probe_video
+from .tools import detect_wangzhe_events_tool
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="flashslice")
+    parser.add_argument("--version", action="version", version=__version__)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    inspect = sub.add_parser("inspect", help="inspect a video")
+    inspect.add_argument("video")
+
+    storyboard = sub.add_parser("storyboard", help="extract evenly spaced frames")
+    storyboard.add_argument("video")
+    storyboard.add_argument("--count", type=int, default=12)
+    storyboard.add_argument("--output-dir", default="work/storyboard")
+
+    events = sub.add_parser("events", help="run the Wangzhe event detector")
+    events.add_argument("video")
+
+    plan = sub.add_parser("plan", help="validate and print an edit plan")
+    plan.add_argument("plan_path")
+
+    render = sub.add_parser("render", help="render an edit plan with FFmpeg")
+    render.add_argument("plan_path")
+    render.add_argument("--output", default="outputs/flashslice.mp4")
+
+    args = parser.parse_args()
+    if args.command == "inspect":
+        print(json.dumps(probe_video(args.video), ensure_ascii=False, indent=2))
+    elif args.command == "storyboard":
+        print(json.dumps({"frames": extract_storyboard(args.video, args.output_dir, args.count)}, ensure_ascii=False, indent=2))
+    elif args.command == "events":
+        print(json.dumps(detect_wangzhe_events_tool({"video_path": args.video}), ensure_ascii=False, indent=2))
+    elif args.command == "plan":
+        loaded = EditPlan.load(args.plan_path)
+        print(json.dumps(loaded.to_dict(), ensure_ascii=False, indent=2))
+    elif args.command == "render":
+        from .backends.ffmpeg_backend import FFmpegRenderer
+        result = FFmpegRenderer().render(EditPlan.load(args.plan_path), Path(args.output))
+        print(json.dumps(result.__dict__, ensure_ascii=False, indent=2))
+        return 0 if result.ok else 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
