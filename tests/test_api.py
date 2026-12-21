@@ -13,3 +13,15 @@ def test_api_creates_session_and_lists_artifacts(tmp_path):
     assert session["status"] == "created"
     assert session["tool_calls"] == []
     assert client.get(f"/api/sessions/{session_id}/artifacts").json()["files"] == []
+
+
+def test_api_upload_persists_media_path(tmp_path):
+    client = TestClient(create_app(tmp_path / "flashslice.db"))
+    session_id = client.post("/api/sessions").json()["session_id"]
+    response = client.post(
+        f"/api/sessions/{session_id}/media",
+        files={"file": ("match.mp4", b"fake video", "video/mp4")},
+    )
+    assert response.status_code == 200
+    loaded = client.get(f"/api/sessions/{session_id}").json()
+    assert loaded["media_path"].endswith("match.mp4")

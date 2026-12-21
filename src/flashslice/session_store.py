@@ -35,6 +35,7 @@ class SessionStore:
                     session_id TEXT PRIMARY KEY,
                     status TEXT NOT NULL,
                     user_request TEXT,
+                    media_path TEXT,
                     final_text TEXT,
                     error TEXT,
                     created_at TEXT NOT NULL,
@@ -52,6 +53,9 @@ class SessionStore:
                 );
                 """
             )
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(sessions)").fetchall()}
+            if "media_path" not in columns:
+                connection.execute("ALTER TABLE sessions ADD COLUMN media_path TEXT")
 
     @staticmethod
     def new_id() -> str:
@@ -74,10 +78,10 @@ class SessionStore:
         return dict(row) if row else None
 
     def update(self, session_id: str, *, status: str | None = None, user_request: str | None = None,
-               final_text: str | None = None, error: str | None = None) -> None:
+               media_path: str | None = None, final_text: str | None = None, error: str | None = None) -> None:
         fields: list[str] = []
         values: list[Any] = []
-        for name, value in (("status", status), ("user_request", user_request), ("final_text", final_text), ("error", error)):
+        for name, value in (("status", status), ("user_request", user_request), ("media_path", media_path), ("final_text", final_text), ("error", error)):
             if value is not None:
                 fields.append(f"{name} = ?")
                 values.append(value)

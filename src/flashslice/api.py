@@ -67,6 +67,7 @@ def create_app(db_path: str | Path | None = None):
         with target.open("wb") as output:
             while chunk := await file.read(1024 * 1024):
                 output.write(chunk)
+        store.update(session_id, media_path=str(target.resolve()))
         return {"session_id": session_id, "path": str(target.resolve()), "filename": filename, "size_bytes": target.stat().st_size}
 
     def run_agent(session_id: str, message: str, max_steps: int) -> None:
@@ -96,8 +97,12 @@ def create_app(db_path: str | Path | None = None):
             raise HTTPException(status_code=404, detail="session not found")
         if session["status"] == "running":
             raise HTTPException(status_code=409, detail="session is already running")
-        store.update(session_id, status="queued", user_request=body.message, error="")
-        executor.submit(run_agent, session_id, body.message, body.max_steps)
+        media_path = session.get("media_path")
+        message = body.message
+        if media_path:
+            message = f"当前会话上传的视频路径是：{media_path}\n用户需求：{body.message}"
+        store.update(session_id, status="queued", user_request=message, error="")
+        executor.submit(run_agent, session_id, message, body.max_steps)
         return {"session_id": session_id, "status": "queued"}
 
     @app.get("/api/sessions/{session_id}/events")

@@ -57,6 +57,8 @@ POST /api/sessions/{session_id}/media
 Content-Type: multipart/form-data
 ```
 
+上传成功后，路径会保存到会话。后续只需提交自然语言消息，后端会自动把该视频路径注入 Agent 请求。
+
 SQLite 默认位于：
 
 ```text

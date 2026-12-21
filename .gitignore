@@ -16,4 +16,6 @@ logs/
 data/*.mp4
 data/*.mkv
 data/*.mov
+data/*.db
+data/*.db-*
 
