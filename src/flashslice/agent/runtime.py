@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import json
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 
 from ..tools import call_tool, tool_schemas
 from ..session import SessionContext
@@ -22,9 +22,11 @@ class AgentState:
 class ToolCallingAgent:
     """Minimal model/tool loop with a provider-neutral client boundary."""
 
-    def __init__(self, model_client: ModelClient, max_steps: int = 12, system_prompt: str | None = None) -> None:
+    def __init__(self, model_client: ModelClient, max_steps: int = 12, system_prompt: str | None = None,
+                 event_callback: Callable[[dict[str, Any]], None] | None = None) -> None:
         self.model_client = model_client
         self.max_steps = max_steps
+        self.event_callback = event_callback
         self.system_prompt = system_prompt or (
             "你是 FlashSlice 游戏视频剪辑 Agent。用户要求自动剪辑时，先调用 probe_video，"
             "再调用 detect_wangzhe_events 获取粗候选，对候选调用 refine_event_window 进行密集视觉复核，"
@@ -33,9 +35,11 @@ class ToolCallingAgent:
             "不得把音频候选直接称为击杀或团战。没有足够证据时应说明不确定，不要创建虚假的高光。"
         )
 
-    def run(self, user_request: str) -> AgentState:
-        session = SessionContext.create()
-        state = AgentState(session_id=session.session_id, messages=[
+    def run(self, user_request: str, session_id: str) -> AgentState:
+        if not session_id:
+            raise ValueError("Agent.run 必须接收由 API 或 CLI 创建的 session_id")
+        session = SessionContext.from_id(session_id)
+        state = AgentState(session_id=session_id, messages=[
             {"role": "system", "content": self.system_prompt},
             {"role": "user", "content": user_request},
         ])
@@ -66,6 +70,8 @@ class ToolCallingAgent:
                 arguments = {**arguments, "_session_id": session.session_id}
                 result = call_tool(name, arguments)
                 state.tool_results.append({"name": name, "result": result})
+                if self.event_callback:
+                    self.event_callback({"type": "tool_call", "name": name, "arguments": arguments, "result": result, "status": "completed"})
                 vision_images = result.get("vision_images", []) if isinstance(result, dict) else []
                 tool_result_for_model = (
                     {key: value for key, value in result.items() if key != "vision_images"}

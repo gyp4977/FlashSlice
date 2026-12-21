@@ -120,7 +120,9 @@ def render_tool(arguments: dict[str, Any]) -> dict[str, Any]:
 
 def _session(arguments: dict[str, Any]) -> SessionContext:
     session_id = arguments.get("_session_id")
-    return SessionContext.from_id(session_id) if session_id else SessionContext.create()
+    if not session_id:
+        raise ValueError("缺少 session_id。正式 Agent 运行必须由 API 或 CLI 先创建会话")
+    return SessionContext.from_id(session_id)
 
 
 def _scoped_path(value: str | None, session: SessionContext, default: Path) -> Path:

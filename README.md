@@ -13,6 +13,8 @@ FlashSlice 是一个面向游戏视频的可替换剪辑 Agent。第一阶段以
 - 预留 AutoClip 适配器，不让业务代码依赖 AutoClip 内部类型
 - Agent 工具注册表和最小工具调用循环
 - 可选 MCP Server 入口
+- OpenAI 和百炼的 OpenAI 兼容模型客户端
+- FastAPI + SQLite 会话 API，正式 session_id 由后端创建
 
 当前不会伪造游戏事件。`detect_wangzhe_events` 只返回 `preliminary` 音频候选，事件类型仍然是 `unknown`，必须经过 OCR、ASR 和视觉复核后才能成为游戏事件。
 
@@ -23,8 +25,8 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -e .
 
-flashslice inspect data\42683794472-1-192.mp4
-flashslice storyboard data\42683794472-1-192.mp4 --count 12
+flashslice inspect data\王者荣耀视频-马克.mp4
+flashslice storyboard data\王者荣耀视频-马克.mp4 --count 12
 flashslice plan examples\manual_plan.json
 flashslice render examples\manual_plan.json
 
@@ -36,14 +38,25 @@ python -m flashslice agent "读取 data\\王者荣耀视频-马克.mp4，先检�
 也可以直接运行模块。
 
 ```powershell
-python -m flashslice.cli inspect data\42683794472-1-192.mp4
+python -m flashslice.cli inspect data\王者荣耀视频-马克.mp4
 ```
 
 ## 项目边界
 
 Agent 只依赖 FlashSlice 自己的工具和数据模型。AutoClip、FFmpeg 或未来的其他渲染器都通过后端适配器接入。后续更换后端时，优先保证 `EditPlan` 格式不变。
 
-每次 Agent 运行都会生成独立的会话目录。中间帧放在 `work/<session_id>/frames/`，剪辑计划放在 `work/<session_id>/plans/`，最终视频放在 `outputs/<session_id>/`。项目根目录不会再保存运行产物。
+FastAPI 创建正式 `session_id` 并写入 SQLite。Agent 只接收这个 ID，不再在生产路径自行生成会话 ID。中间帧放在 `work/<session_id>/frames/`，剪辑计划放在 `work/<session_id>/plans/`，最终视频放在 `outputs/<session_id>/`。项目根目录不会再保存运行产物。
+
+## Web API
+
+安装并启动：
+
+```powershell
+python -m pip install -e ".[web,agent]"
+python -m flashslice.api
+```
+
+API 文档在 `docs/API.md`。SQLite 默认文件是 `data/flashslice.db`。API 提供会话创建、视频上传、后台 Agent 任务、工具调用记录、SSE 进度流和会话文件列表。
 
 ## 下一步
 

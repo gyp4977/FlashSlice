@@ -36,6 +36,6 @@ def test_runtime_forwards_visual_tool_output(monkeypatch):
         },
     )
     client = FakeVisionClient()
-    state = ToolCallingAgent(client, max_steps=3).run("查看画面")
+    state = ToolCallingAgent(client, max_steps=3).run("查看画面", session_id="session_test")
     assert client.seen_images is True
     assert state.messages[-1]["content"] == "done"

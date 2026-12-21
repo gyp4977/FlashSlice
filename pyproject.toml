@@ -13,11 +13,13 @@ dependencies = []
 [project.optional-dependencies]
 agent = ["openai>=1.40"]
 mcp = ["mcp>=1.0"]
+web = ["fastapi>=0.110", "uvicorn[standard]>=0.29", "python-multipart>=0.0.9"]
 dev = ["pytest>=8.0"]
 
 [project.scripts]
 flashslice = "flashslice.cli:main"
 flashslice-mcp = "flashslice.mcp_server:main"
+flashslice-api = "flashslice.api:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
