@@ -67,17 +67,33 @@ def render_tool(arguments: dict[str, Any]) -> dict[str, Any]:
 
 
 TOOLS: dict[str, tuple[str, ToolFunction, dict[str, Any]]] = {
-    "probe_video": ("读取视频时长、编码、尺寸和音轨信息", probe_video_tool, {"video_path": "string"}),
-    "extract_storyboard": ("按时间抽取关键帧，提供给视觉分析模型", storyboard_tool, {"video_path": "string", "count": "integer", "output_dir": "string"}),
-    "detect_wangzhe_events": ("识别王者荣耀击杀、团战、推塔、死亡和胜利等事件", detect_wangzhe_events_tool, {"video_path": "string", "requirement": "string"}),
-    "create_edit_plan": ("根据事件和用户要求创建 FlashSlice 编辑计划", create_edit_plan_tool, {"source_video": "string", "segments": "array", "aspect_ratio": "string"}),
-    "render_video": ("执行结构化编辑计划并输出视频", render_tool, {"plan_path": "string", "output_path": "string"}),
+    "probe_video": ("读取视频时长、编码、尺寸和音轨信息", probe_video_tool, {
+        "type": "object", "properties": {"video_path": {"type": "string"}}, "required": ["video_path"]
+    }),
+    "extract_storyboard": ("按时间抽取关键帧，提供给视觉分析模型", storyboard_tool, {
+        "type": "object", "properties": {
+            "video_path": {"type": "string"}, "count": {"type": "integer", "default": 12}, "output_dir": {"type": "string"}
+        }, "required": ["video_path"]
+    }),
+    "detect_wangzhe_events": ("识别王者荣耀击杀、团战、推塔、死亡和胜利等事件", detect_wangzhe_events_tool, {
+        "type": "object", "properties": {"video_path": {"type": "string"}, "requirement": {"type": "string"}}, "required": ["video_path"]
+    }),
+    "create_edit_plan": ("根据事件和用户要求创建 FlashSlice 编辑计划", create_edit_plan_tool, {
+        "type": "object", "properties": {
+            "source_video": {"type": "string"}, "title": {"type": "string"}, "segments": {"type": "array"},
+            "aspect_ratio": {"type": "string", "enum": ["16:9", "9:16", "1:1", "4:5"]}, "duration_limit": {"type": "number"},
+            "plan_path": {"type": "string"}
+        }, "required": ["source_video", "segments"]
+    }),
+    "render_video": ("执行结构化编辑计划并输出视频", render_tool, {
+        "type": "object", "properties": {"plan_path": {"type": "string"}, "output_path": {"type": "string"}}, "required": ["plan_path"]
+    }),
 }
 
 
 def tool_schemas() -> list[dict[str, Any]]:
     return [
-        {"name": name, "description": description, "inputSchema": {"type": "object", "properties": properties}}
+        {"name": name, "description": description, "inputSchema": properties}
         for name, (description, _, properties) in TOOLS.items()
     ]
 

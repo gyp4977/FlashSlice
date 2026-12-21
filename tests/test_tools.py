@@ -4,6 +4,8 @@ from flashslice.tools import call_tool, tool_schemas
 def test_tool_registry_is_serializable():
     names = {item["name"] for item in tool_schemas()}
     assert {"probe_video", "detect_wangzhe_events", "render_video"} <= names
+    probe = next(item for item in tool_schemas() if item["name"] == "probe_video")
+    assert probe["inputSchema"]["properties"]["video_path"]["type"] == "string"
 
 
 def test_game_detector_returns_explicit_preliminary_status(monkeypatch):

@@ -27,6 +27,10 @@ flashslice inspect data\42683794472-1-192.mp4
 flashslice storyboard data\42683794472-1-192.mp4 --count 12
 flashslice plan examples\manual_plan.json
 flashslice render examples\manual_plan.json
+
+Copy-Item .env.example .env
+python -m pip install -e .[agent]
+python -m flashslice agent "读取 data\\王者荣耀视频-马克.mp4，先检查视频信息"
 ```
 
 也可以直接运行模块。
@@ -46,4 +50,6 @@ Agent 只依赖 FlashSlice 自己的工具和数据模型。AutoClip、FFmpeg �
 3. 完善 `EditPlan` 的字幕、变速、冻结帧、转场和音频字段。
 4. 接入一个模型客户端，让 Agent 根据用户需求调用工具。
 5. 使用同一批人工标注片段评估事件召回率、边界误差和最终成片质量。
+
+模型配置请查看 `docs/MODEL_CONFIG.md`。API Key 放在项目根目录的 `.env`，不要提交到 Git。
 

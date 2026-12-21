@@ -33,6 +33,10 @@ def main() -> int:
     render.add_argument("plan_path")
     render.add_argument("--output", default="outputs/flashslice.mp4")
 
+    agent = sub.add_parser("agent", help="run the model-backed tool-calling agent")
+    agent.add_argument("request")
+    agent.add_argument("--max-steps", type=int, default=12)
+
     args = parser.parse_args()
     if args.command == "inspect":
         print(json.dumps(probe_video(args.video), ensure_ascii=False, indent=2))
@@ -48,6 +52,16 @@ def main() -> int:
         result = FFmpegRenderer().render(EditPlan.load(args.plan_path), Path(args.output))
         print(json.dumps(result.__dict__, ensure_ascii=False, indent=2))
         return 0 if result.ok else 1
+    elif args.command == "agent":
+        from .agent.model_client import OpenAICompatibleClient
+        from .agent.runtime import ToolCallingAgent
+        from .config import ModelSettings
+
+        settings = ModelSettings.from_env()
+        client = OpenAICompatibleClient(settings)
+        state = ToolCallingAgent(client, max_steps=args.max_steps).run(args.request)
+        final_messages = [m for m in state.messages if m.get("role") == "assistant" and m.get("content")]
+        print(final_messages[-1]["content"] if final_messages else "Agent 没有返回文本结果")
     return 0
 
 
