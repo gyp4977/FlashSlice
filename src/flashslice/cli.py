@@ -8,7 +8,7 @@ from pathlib import Path
 from . import __version__
 from .domain import EditPlan
 from .media import extract_storyboard, probe_video
-from .tools import detect_wangzhe_events_tool
+from .tools import detect_wangzhe_events_tool, inspect_frames_tool, refine_event_window_tool
 
 
 def _configure_console_encoding() -> None:
@@ -33,6 +33,18 @@ def main() -> int:
     storyboard.add_argument("--count", type=int, default=12)
     storyboard.add_argument("--output-dir", default="work/storyboard")
 
+    frames = sub.add_parser("inspect-frames", help="extract selected frames for visual model review")
+    frames.add_argument("video")
+    frames.add_argument("times", nargs="+", type=float)
+    frames.add_argument("--output-dir", default="work/inspect_frames")
+
+    refine = sub.add_parser("refine-event", help="extract dense frames around an event window")
+    refine.add_argument("video")
+    refine.add_argument("start", type=float)
+    refine.add_argument("end", type=float)
+    refine.add_argument("--interval", type=float, default=0.5)
+    refine.add_argument("--output-dir", default="work/refine_events")
+
     events = sub.add_parser("events", help="run the Wangzhe event detector")
     events.add_argument("video")
 
@@ -52,6 +64,17 @@ def main() -> int:
         print(json.dumps(probe_video(args.video), ensure_ascii=False, indent=2))
     elif args.command == "storyboard":
         print(json.dumps({"frames": extract_storyboard(args.video, args.output_dir, args.count)}, ensure_ascii=False, indent=2))
+    elif args.command == "inspect-frames":
+        result = inspect_frames_tool({"video_path": args.video, "times": args.times, "output_dir": args.output_dir})
+        result.pop("vision_images", None)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    elif args.command == "refine-event":
+        result = refine_event_window_tool({
+            "video_path": args.video, "start": args.start, "end": args.end,
+            "interval": args.interval, "output_dir": args.output_dir,
+        })
+        result.pop("vision_images", None)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
     elif args.command == "events":
         print(json.dumps(detect_wangzhe_events_tool({"video_path": args.video}), ensure_ascii=False, indent=2))
     elif args.command == "plan":

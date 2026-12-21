@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import base64
 import shutil
 import subprocess
 from pathlib import Path
@@ -78,4 +79,43 @@ def extract_storyboard(video_path: str | Path, output_dir: str | Path, count: in
             raise MediaError(completed.stderr.strip() or f"failed to extract frame at {at}")
         paths.append(str(output.resolve()))
     return paths
+
+
+def extract_frames_at_times(
+    video_path: str | Path,
+    times: list[float],
+    output_dir: str | Path,
+    *,
+    width: int = 768,
+) -> list[dict[str, Any]]:
+    """Extract frames at exact timestamps for visual model review."""
+    if not times:
+        raise ValueError("times must not be empty")
+    if len(times) > 160:
+        raise ValueError("at most 160 frames can be requested in one review")
+    info = probe_video(video_path)
+    duration = float(info["duration"])
+    target = Path(output_dir)
+    target.mkdir(parents=True, exist_ok=True)
+    frames: list[dict[str, Any]] = []
+    for index, raw_time in enumerate(times):
+        at = min(max(0.0, float(raw_time)), max(0.0, duration - 0.05))
+        output = target / f"frame_{index:03d}_{at:.3f}s.jpg"
+        command = [
+            _binary("ffmpeg"), "-y", "-ss", f"{at:.3f}", "-i", str(video_path),
+            "-frames:v", "1", "-vf", f"scale={width}:-2", "-q:v", "5", str(output),
+        ]
+        completed = subprocess.run(
+            command, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
+        )
+        if completed.returncode:
+            raise MediaError(completed.stderr.strip() or f"failed to extract frame at {at}")
+        frames.append({"index": index, "time": round(at, 3), "path": str(output.resolve())})
+    return frames
+
+
+def image_file_to_data_url(path: str | Path) -> str:
+    file_path = Path(path)
+    encoded = base64.b64encode(file_path.read_bytes()).decode("ascii")
+    return f"data:image/jpeg;base64,{encoded}"
 

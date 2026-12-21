@@ -24,8 +24,11 @@ class ToolCallingAgent:
         self.model_client = model_client
         self.max_steps = max_steps
         self.system_prompt = system_prompt or (
-            "你是 FlashSlice 游戏视频剪辑 Agent。先读取视频信息，再按需要调用分析工具。"
-            "不得把音频候选直接称为击杀或团战。只有证据足够时才创建剪辑计划。"
+            "你是 FlashSlice 游戏视频剪辑 Agent。用户要求自动剪辑时，先调用 probe_video，"
+            "再调用 detect_wangzhe_events 获取粗候选，对候选调用 refine_event_window 进行密集视觉复核，"
+            "然后根据有证据的事件调用 create_edit_plan，最后在用户要求出片时调用 render_video。"
+            "inspect_frames 和 refine_event_window 返回的帧会作为真正的视觉输入发送给你。"
+            "不得把音频候选直接称为击杀或团战。没有足够证据时应说明不确定，不要创建虚假的高光。"
         )
 
     def run(self, user_request: str) -> AgentState:
@@ -59,13 +62,26 @@ class ToolCallingAgent:
                 arguments = tool_call.get("arguments", {})
                 result = call_tool(name, arguments)
                 state.tool_results.append({"name": name, "result": result})
+                vision_images = result.get("vision_images", []) if isinstance(result, dict) else []
+                tool_result_for_model = (
+                    {key: value for key, value in result.items() if key != "vision_images"}
+                    if isinstance(result, dict) else result
+                )
                 tool_message = {
                     "role": "tool",
                     "name": name,
-                    "content": json.dumps(result, ensure_ascii=False),
+                    "content": json.dumps(tool_result_for_model, ensure_ascii=False),
                 }
                 if tool_call.get("id"):
                     tool_message["tool_call_id"] = tool_call["id"]
                 state.messages.append(tool_message)
+                if vision_images:
+                    content: list[dict[str, Any]] = [{
+                        "type": "text",
+                        "text": "请查看上一工具返回的视觉帧。工具结果中包含每张图片的时间戳。",
+                    }]
+                    for image in vision_images:
+                        content.append({"type": "image_url", "image_url": {"url": image["data_url"]}})
+                    state.messages.append({"role": "user", "content": content})
         raise RuntimeError("agent reached max_steps without completing")
 

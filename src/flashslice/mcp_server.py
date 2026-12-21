@@ -19,6 +19,17 @@ def main() -> int:
     def extract_storyboard(video_path: str, count: int = 12, output_dir: str = "work/storyboard") -> dict:
         return call_tool("extract_storyboard", {"video_path": video_path, "count": count, "output_dir": output_dir})
 
+    @server.tool(description="把指定时间点的关键帧以视觉输入发送给模型")
+    def inspect_frames(video_path: str, times: list[float], output_dir: str = "work/inspect_frames") -> dict:
+        return call_tool("inspect_frames", {"video_path": video_path, "times": times, "output_dir": output_dir})
+
+    @server.tool(description="对疑似事件区间进行密集抽帧和视觉复核")
+    def refine_event_window(video_path: str, start: float, end: float, interval: float = 0.5, output_dir: str = "work/refine_events") -> dict:
+        return call_tool("refine_event_window", {
+            "video_path": video_path, "start": start, "end": end,
+            "interval": interval, "output_dir": output_dir,
+        })
+
     @server.tool(description="识别王者荣耀击杀、团战、推塔、死亡和胜利等事件")
     def detect_wangzhe_events(video_path: str, requirement: str = "") -> dict:
         return call_tool("detect_wangzhe_events", {"video_path": video_path, "requirement": requirement})

@@ -29,7 +29,7 @@ FLASHSLICE_BASE_URL=https://api.openai.com/v1
 
 ```dotenv
 FLASHSLICE_PROVIDER=bailian
-FLASHSLICE_MODEL=qwen-plus
+FLASHSLICE_MODEL=qwen3-vl-plus
 FLASHSLICE_API_KEY=你的百炼_API_Key
 FLASHSLICE_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
 ```
@@ -60,4 +60,8 @@ python -m pip install -e .[agent]
 ```
 
 当前不会把 `.env` 或 API Key 写入日志、剪辑计划或 Git 提交。
+
+## 视觉模型要求
+
+`inspect_frames` 和 `refine_event_window` 会把 JPEG 作为 `image_url` 数据 URL 放进模型请求。GPT 需要选择支持视觉输入的模型，百炼需要选择支持视觉输入的 Qwen-VL 系列模型。纯文本模型可以完成视频信息读取和计划处理，但不能可靠判断游戏画面。
 
