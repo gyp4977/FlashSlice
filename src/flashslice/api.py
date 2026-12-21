@@ -8,6 +8,11 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
+try:
+    from fastapi import File, UploadFile
+except ImportError:  # API startup will provide a clearer optional-dependency error.
+    File = None  # type: ignore[assignment]
+    UploadFile = Any  # type: ignore[misc,assignment]
 
 from .agent.model_client import OpenAICompatibleClient
 from .agent.runtime import ToolCallingAgent
@@ -27,7 +32,7 @@ class MessageBody(BaseModel):
 
 def create_app(db_path: str | Path | None = None):
     try:
-        from fastapi import FastAPI, File, HTTPException, UploadFile
+        from fastapi import FastAPI, HTTPException
         from fastapi.middleware.cors import CORSMiddleware
     except ImportError as error:
         raise RuntimeError("缺少 Web 依赖，请运行 python -m pip install -e .[web]") from error
