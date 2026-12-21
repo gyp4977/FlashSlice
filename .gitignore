@@ -8,6 +8,9 @@ build/
 outputs/
 work/
 storyboards/
+frames_*/
+refine_*/
+refined_*/
 logs/
 .env
 data/*.mp4

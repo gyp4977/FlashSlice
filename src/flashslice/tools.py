@@ -7,6 +7,7 @@ from typing import Any, Callable
 
 from .domain import EditPlan, EventCandidate, Segment
 from .media import extract_frames_at_times, extract_storyboard, image_file_to_data_url, probe_video
+from .session import SessionContext
 
 
 ToolFunction = Callable[[dict[str, Any]], dict[str, Any]]
@@ -17,7 +18,8 @@ def probe_video_tool(arguments: dict[str, Any]) -> dict[str, Any]:
 
 
 def storyboard_tool(arguments: dict[str, Any]) -> dict[str, Any]:
-    output_dir = arguments.get("output_dir") or str(Path("work") / "storyboard")
+    session = _session(arguments)
+    output_dir = _scoped_path(arguments.get("output_dir"), session, session.frame_dir("storyboard"))
     paths = extract_storyboard(arguments["video_path"], output_dir, int(arguments.get("count", 12)))
     return {"ok": True, "frames": paths}
 
@@ -28,7 +30,8 @@ def inspect_frames_tool(arguments: dict[str, Any]) -> dict[str, Any]:
     times = [float(item) for item in arguments.get("times", [])]
     if not times:
         raise ValueError("inspect_frames 需要 times")
-    output_dir = arguments.get("output_dir") or str(Path("work") / "inspect_frames")
+    session = _session(arguments)
+    output_dir = _scoped_path(arguments.get("output_dir"), session, session.frame_dir("inspect_frames"))
     frames = extract_frames_at_times(video_path, times, output_dir)
     for frame in frames:
         frame["data_url"] = image_file_to_data_url(frame["path"])
@@ -54,10 +57,12 @@ def refine_event_window_tool(arguments: dict[str, Any]) -> dict[str, Any]:
     while cursor <= end + 1e-6 and len(times) < 160:
         times.append(round(cursor, 3))
         cursor += interval
+    session = _session(arguments)
     result = inspect_frames_tool({
         "video_path": video_path,
         "times": times,
-        "output_dir": arguments.get("output_dir") or str(Path("work") / "refine_events"),
+        "output_dir": _scoped_path(arguments.get("output_dir"), session, session.frame_dir("refine_events")),
+        "_session_id": session.session_id,
     })
     result["window"] = {"start": start, "end": end, "interval": interval}
     result["message"] = (
@@ -85,6 +90,7 @@ def detect_wangzhe_events_tool(arguments: dict[str, Any]) -> dict[str, Any]:
 
 
 def create_edit_plan_tool(arguments: dict[str, Any]) -> dict[str, Any]:
+    session = _session(arguments)
     raw_segments = arguments.get("segments", [])
     plan = EditPlan(
         source_video=arguments["source_video"],
@@ -97,7 +103,7 @@ def create_edit_plan_tool(arguments: dict[str, Any]) -> dict[str, Any]:
         audio=arguments.get("audio", {}),
         metadata=arguments.get("metadata", {}),
     )
-    path = Path(arguments.get("plan_path", "work/edit_plan.json"))
+    path = _scoped_path(arguments.get("plan_path"), session, session.plan_path())
     plan.save(path)
     return {"ok": True, "plan_path": str(path.resolve()), "plan": plan.to_dict()}
 
@@ -105,10 +111,28 @@ def create_edit_plan_tool(arguments: dict[str, Any]) -> dict[str, Any]:
 def render_tool(arguments: dict[str, Any]) -> dict[str, Any]:
     from .backends.ffmpeg_backend import FFmpegRenderer
 
+    session = _session(arguments)
     plan = EditPlan.load(arguments["plan_path"])
-    output = Path(arguments.get("output_path", "outputs/flashslice.mp4"))
+    output = _scoped_path(arguments.get("output_path"), session, session.output_path())
     result = FFmpegRenderer().render(plan, output)
     return asdict(result)
+
+
+def _session(arguments: dict[str, Any]) -> SessionContext:
+    session_id = arguments.get("_session_id")
+    return SessionContext.from_id(session_id) if session_id else SessionContext.create()
+
+
+def _scoped_path(value: str | None, session: SessionContext, default: Path) -> Path:
+    """Keep relative generated paths inside the session scope."""
+    if not value:
+        return default
+    candidate = Path(value)
+    if candidate.is_absolute():
+        return candidate
+    if candidate.parts and candidate.parts[0].lower() == "outputs":
+        return candidate
+    return default.parent / candidate.name
 
 
 TOOLS: dict[str, tuple[str, ToolFunction, dict[str, Any]]] = {

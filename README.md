@@ -43,6 +43,8 @@ python -m flashslice.cli inspect data\42683794472-1-192.mp4
 
 Agent 只依赖 FlashSlice 自己的工具和数据模型。AutoClip、FFmpeg 或未来的其他渲染器都通过后端适配器接入。后续更换后端时，优先保证 `EditPlan` 格式不变。
 
+每次 Agent 运行都会生成独立的会话目录。中间帧放在 `work/<session_id>/frames/`，剪辑计划放在 `work/<session_id>/plans/`，最终视频放在 `outputs/<session_id>/`。项目根目录不会再保存运行产物。
+
 ## 下一步
 
 1. 为王者荣耀建立事件索引，先支持击杀、连续击杀、团战、死亡和胜利。

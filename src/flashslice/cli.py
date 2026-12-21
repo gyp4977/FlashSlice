@@ -94,6 +94,7 @@ def main() -> int:
         client = OpenAICompatibleClient(settings)
         state = ToolCallingAgent(client, max_steps=args.max_steps).run(args.request)
         final_messages = [m for m in state.messages if m.get("role") == "assistant" and m.get("content")]
+        print(f"[session_id] {state.session_id}")
         print(final_messages[-1]["content"] if final_messages else "Agent 没有返回文本结果")
     return 0
 

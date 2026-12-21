@@ -27,6 +27,19 @@ AutoClip adapter 或 FFmpeg renderer
 
 这些模型是 FlashSlice 的契约。后端可以替换，模型名称和字段要保持向后兼容。
 
+## 文件会话边界
+
+每次 Agent 运行都会创建一个会话目录：
+
+```text
+work/<session_id>/frames/   中间帧
+work/<session_id>/plans/    剪辑计划
+work/<session_id>/logs/     日志
+outputs/<session_id>/       最终视频和导出文件
+```
+
+CLI、未来的 FastAPI 和 MCP 都可以复用 `SessionContext`。Web 请求建立会话后，把同一个 `session_id` 传给 Agent 任务即可，不需要在各个工具里重新发明临时目录规则。
+
 ## AutoClip 接入规则
 
 AutoClip 只允许通过 `backends/autoclip_backend.py` 接入。接入方式可以是 MCP、CLI 或隔离的 Python 调用。业务代码不应该直接导入 AutoClip 内部模块。

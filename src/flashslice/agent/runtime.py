@@ -5,6 +5,7 @@ import json
 from typing import Any, Protocol
 
 from ..tools import call_tool, tool_schemas
+from ..session import SessionContext
 
 
 class ModelClient(Protocol):
@@ -13,6 +14,7 @@ class ModelClient(Protocol):
 
 @dataclass
 class AgentState:
+    session_id: str = ""
     messages: list[dict[str, Any]] = field(default_factory=list)
     tool_results: list[dict[str, Any]] = field(default_factory=list)
 
@@ -32,7 +34,8 @@ class ToolCallingAgent:
         )
 
     def run(self, user_request: str) -> AgentState:
-        state = AgentState(messages=[
+        session = SessionContext.create()
+        state = AgentState(session_id=session.session_id, messages=[
             {"role": "system", "content": self.system_prompt},
             {"role": "user", "content": user_request},
         ])
@@ -60,6 +63,7 @@ class ToolCallingAgent:
             for tool_call in tool_calls:
                 name = tool_call["name"]
                 arguments = tool_call.get("arguments", {})
+                arguments = {**arguments, "_session_id": session.session_id}
                 result = call_tool(name, arguments)
                 state.tool_results.append({"name": name, "result": result})
                 vision_images = result.get("vision_images", []) if isinstance(result, dict) else []
