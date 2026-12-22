@@ -16,6 +16,7 @@ function App() {
   const [video, setVideo] = useState(null)
   const [message, setMessage] = useState('读取视频信息，先不要剪辑')
   const [events, setEvents] = useState([])
+  const [renderedVideo, setRenderedVideo] = useState('')
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
   const [dragging, setDragging] = useState(false)
@@ -52,13 +53,29 @@ function App() {
     ])
     setSession(next)
     setEvents(eventData.events || [])
+    if (next.status === 'completed') {
+      const artifactData = await api(`/api/sessions/${session.session_id}/artifacts`)
+      const output = artifactData.files?.find(item => item.kind === 'output' && item.path.toLowerCase().endsWith('.mp4'))
+      if (output) setRenderedVideo(`${API}/api/sessions/${session.session_id}/file?path=${encodeURIComponent(output.path)}`)
+    }
     return next
   }
 
   useEffect(() => {
     if (!session || !['queued', 'running'].includes(session.status)) return undefined
-    const timer = setInterval(refresh, 1000)
-    return () => clearInterval(timer)
+    const source = new EventSource(`${API}/api/sessions/${session.session_id}/stream`)
+    source.addEventListener('tool_call', event => {
+      const item = JSON.parse(event.data)
+      setEvents(previous => previous.some(row => row.id === item.id) ? previous : [...previous, item])
+    })
+    source.addEventListener('session', event => {
+      const next = JSON.parse(event.data)
+      setSession(next)
+      source.close()
+      refresh()
+    })
+    source.onerror = () => { source.close(); refresh() }
+    return () => source.close()
   }, [session?.session_id, session?.status])
 
   async function sendMessage() {
@@ -96,6 +113,7 @@ function App() {
         </div>
         <div className="preview-card"><div className="card-head"><div><div className="eyebrow">SOURCE PREVIEW</div><h2>{video?.filename || '等待上传游戏回放'}</h2></div><span className="format-chip">{video ? '已上传' : '未选择'}</span></div><div className="video-stage">{video?.file ? <video controls src={URL.createObjectURL(video.file)} /> : <div className="empty-video"><Play size={25} /><span>上传视频后在这里预览</span></div>}</div></div>
         <div className="events-card"><div className="card-head"><div><div className="eyebrow">AGENT ACTIVITY</div><h2>工具调用与分析记录</h2></div><span className="event-count">{events.length} events</span></div>{events.length ? <div className="event-list">{events.map(item => <div className="event-row" key={item.id}><CheckCircle2 size={16} /><div><b>{item.tool_name}</b><span>{item.status} · {new Date(item.created_at).toLocaleTimeString()}</span></div><small>已完成</small></div>)}</div> : <div className="activity-empty"><MessageSquare size={18} /><span>发送需求后，Agent 的每一步都会显示在这里</span></div>}</div>
+        {renderedVideo && <div className="preview-card"><div className="card-head"><div><div className="eyebrow">FINAL OUTPUT</div><h2>Agent 生成的成片</h2></div><span className="format-chip">MP4</span></div><div className="video-stage"><video controls src={renderedVideo} /></div></div>}
       </section>
       <aside className="right-panel"><div className="panel-title"><span>AGENT CONSOLE</span><span className="live-pill"><i></i> LIVE</span></div><div className="assistant-card"><div className="assistant-avatar"><WandSparkles size={17} /></div><div><b>FlashSlice Agent</b><span>视觉剪辑助手</span></div></div><div className="suggestion"><span>可以这样开始</span><button onClick={() => setMessage('分析当前视频，找出一个精彩团战并生成 20 秒成片')}>分析一个精彩团战 <ChevronRight size={14} /></button><button onClick={() => setMessage('先读取视频信息，不要剪辑')}>读取视频信息 <ChevronRight size={14} /></button></div><div className="chat-box"><div className="chat-label">你的剪辑要求</div><textarea value={message} onChange={e => setMessage(e.target.value)} placeholder="例如：找出马克最精彩的一次团战，保留前因后果，剪成 20 秒横屏视频" /><button className="send-btn" onClick={sendMessage} disabled={sending || !video}>{sending ? <LoaderCircle size={17} className="spin" /> : <Send size={17} />}<span>{sending ? '正在提交...' : '发送给 Agent'}</span></button>{!video && <small className="hint">请先上传视频</small>}</div>{session?.final_text && <div className="agent-result"><div className="chat-label">Agent 返回</div><p>{session.final_text}</p></div>}{error && <div className="error-box">{error}</div>}</aside>
     </main>
