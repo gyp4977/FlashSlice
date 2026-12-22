@@ -57,6 +57,15 @@ def create_app(db_path: str | Path | None = None):
         if not session:
             raise HTTPException(status_code=404, detail="session not found")
         session["tool_calls"] = store.list_tool_calls(session_id)
+        session["messages"] = store.list_messages(session_id)
+        plans = [
+            call.get("result", {}).get("plan")
+            for call in session["tool_calls"]
+            if call.get("tool_name") == "create_edit_plan"
+            and isinstance(call.get("result"), dict)
+            and isinstance(call.get("result", {}).get("plan"), dict)
+        ]
+        session["edit_plan"] = plans[-1] if plans else None
         return session
 
     @app.post("/api/sessions/{session_id}/media")
@@ -91,7 +100,10 @@ def create_app(db_path: str | Path | None = None):
                 message, session_id=session_id,
             )
             final_messages = [item for item in state.messages if item.get("role") == "assistant" and item.get("content")]
-            store.update(session_id, status="completed", final_text=final_messages[-1]["content"] if final_messages else "", error="")
+            final_text = final_messages[-1]["content"] if final_messages else ""
+            if final_text:
+                store.record_message(session_id, "assistant", final_text)
+            store.update(session_id, status="completed", final_text=final_text, error="")
         except Exception as error:  # noqa: BLE001
             store.update(session_id, status="failed", error=str(error))
 
@@ -106,6 +118,7 @@ def create_app(db_path: str | Path | None = None):
         message = body.message
         if media_path:
             message = f"当前会话上传的视频路径是：{media_path}\n用户需求：{body.message}"
+        store.record_message(session_id, "user", body.message)
         store.update(session_id, status="queued", user_request=message, error="")
         executor.submit(run_agent, session_id, message, body.max_steps)
         return {"session_id": session_id, "status": "queued"}

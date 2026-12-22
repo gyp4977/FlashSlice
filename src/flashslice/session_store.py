@@ -51,6 +51,15 @@ class SessionStore:
                     created_at TEXT NOT NULL,
                     FOREIGN KEY(session_id) REFERENCES sessions(session_id)
                 );
+                CREATE TABLE IF NOT EXISTS messages (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    session_id TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    metadata_json TEXT,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(session_id) REFERENCES sessions(session_id)
+                );
                 """
             )
             columns = {row[1] for row in connection.execute("PRAGMA table_info(sessions)").fetchall()}
@@ -113,6 +122,32 @@ class SessionStore:
             item["arguments"] = json.loads(item.pop("arguments_json"))
             item["result"] = json.loads(item.pop("result_json")) if item.get("result_json") else None
             item.pop("result_json", None)
+            result.append(item)
+        return result
+
+    def record_message(self, session_id: str, role: str, content: Any,
+                       metadata: dict[str, Any] | None = None) -> int:
+        if not isinstance(content, str):
+            content = json.dumps(content, ensure_ascii=False)
+        with self._connect() as connection:
+            cursor = connection.execute(
+                "INSERT INTO messages(session_id,role,content,metadata_json,created_at) VALUES(?,?,?,?,?)",
+                (session_id, role, content,
+                 json.dumps(metadata, ensure_ascii=False) if metadata is not None else None,
+                 utc_now()),
+            )
+            return int(cursor.lastrowid)
+
+    def list_messages(self, session_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM messages WHERE session_id = ? ORDER BY id", (session_id,)
+            ).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            metadata = item.pop("metadata_json", None)
+            item["metadata"] = json.loads(metadata) if metadata else None
             result.append(item)
         return result
 

@@ -25,3 +25,11 @@ def test_api_upload_persists_media_path(tmp_path):
     assert response.status_code == 200
     loaded = client.get(f"/api/sessions/{session_id}").json()
     assert loaded["media_path"].endswith("match.mp4")
+
+
+def test_api_session_includes_message_history_and_empty_plan(tmp_path):
+    client = TestClient(create_app(tmp_path / "flashslice.db"))
+    session_id = client.post("/api/sessions").json()["session_id"]
+    loaded = client.get(f"/api/sessions/{session_id}").json()
+    assert loaded["messages"] == []
+    assert loaded["edit_plan"] is None

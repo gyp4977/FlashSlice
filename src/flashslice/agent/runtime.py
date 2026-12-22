@@ -33,7 +33,18 @@ class ToolCallingAgent:
             "然后根据有证据的事件调用 create_edit_plan，最后在用户要求出片时调用 render_video。"
             "inspect_frames 和 refine_event_window 返回的帧会作为真正的视觉输入发送给你。"
             "不得把音频候选直接称为击杀或团战。没有足够证据时应说明不确定，不要创建虚假的高光。"
+            "当用户要求分析精彩片段、剪辑或生成剪辑计划时，不能只调用探测工具后结束，必须继续到 create_edit_plan。"
+            "当用户明确要求输出视频、渲染、导出或成片时，必须在 create_edit_plan 之后继续调用 render_video。"
         )
+
+    @staticmethod
+    def _completion_needs(user_request: str) -> tuple[bool, bool]:
+        text = user_request.lower()
+        read_only = any(word in text for word in ("只检查", "只读取", "不要剪辑", "不剪辑", "仅查看"))
+        plan_words = ("剪辑", "精彩", "高光", "团战", "片段", "editplan", "edit plan", "剪辑计划", "分析视频")
+        render_words = ("成片", "输出视频", "生成视频", "渲染", "导出", "mp4", "剪出来")
+        return (not read_only and any(word in text for word in plan_words),
+                not read_only and any(word in text for word in render_words))
 
     def run(self, user_request: str, session_id: str) -> AgentState:
         if not session_id:
@@ -43,6 +54,8 @@ class ToolCallingAgent:
             {"role": "system", "content": self.system_prompt},
             {"role": "user", "content": user_request},
         ])
+        needs_plan, needs_render = self._completion_needs(user_request)
+        called_tools: set[str] = set()
         for _ in range(self.max_steps):
             response = self.model_client.respond(state.messages, tool_schemas())
             assistant_message = {key: value for key, value in response.items() if key in {"role", "content", "tool_calls"}}
@@ -63,9 +76,16 @@ class ToolCallingAgent:
                 ]
             state.messages.append(assistant_message)
             if not tool_calls:
+                if needs_render and "render_video" not in called_tools and "create_edit_plan" in called_tools:
+                    state.messages.append({"role": "user", "content": "你还没有完成用户要求的成片输出。请继续调用 render_video，完成后再总结。"})
+                    continue
+                if needs_plan and "create_edit_plan" not in called_tools:
+                    state.messages.append({"role": "user", "content": "你还没有完成用户要求的剪辑计划。请继续分析证据并调用 create_edit_plan，完成后再总结。"})
+                    continue
                 return state
             for tool_call in tool_calls:
                 name = tool_call["name"]
+                called_tools.add(name)
                 arguments = tool_call.get("arguments", {})
                 arguments = {**arguments, "_session_id": session.session_id}
                 result = call_tool(name, arguments)
