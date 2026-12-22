@@ -58,6 +58,16 @@ python -m flashslice.api
 
 API 文档在 `docs/API.md`。SQLite 默认文件是 `data/flashslice.db`。API 提供会话创建、视频上传、后台 Agent 任务、工具调用记录、SSE 进度流和会话文件列表。
 
+前端工作台位于 `web/`：
+
+```powershell
+cd web
+npm install
+npm run dev
+```
+
+浏览器打开 `http://localhost:3000`。前端通过 `VITE_API_URL` 连接 FastAPI，默认地址是 `http://127.0.0.1:8000`。
+
 ## 下一步
 
 1. 为王者荣耀建立事件索引，先支持击杀、连续击杀、团战、死亡和胜利。

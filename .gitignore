@@ -18,4 +18,7 @@ data/*.mkv
 data/*.mov
 data/*.db
 data/*.db-*
+web/node_modules/
+web/dist/
+web/npm-cache/
 
