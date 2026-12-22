@@ -3,15 +3,17 @@ from __future__ import annotations
 import os
 import json
 import time
+import mimetypes
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
 try:
-    from fastapi import File, UploadFile
+    from fastapi import File, Request, UploadFile
 except ImportError:  # API startup will provide a clearer optional-dependency error.
     File = None  # type: ignore[assignment]
+    Request = Any  # type: ignore[misc,assignment]
     UploadFile = Any  # type: ignore[misc,assignment]
 
 from .agent.model_client import OpenAICompatibleClient
@@ -50,6 +52,10 @@ def create_app(db_path: str | Path | None = None):
     @app.post("/api/sessions")
     def create_session(body: CreateSessionBody | None = None) -> dict[str, Any]:
         return store.create(body.user_request if body else None)
+
+    @app.get("/api/sessions")
+    def list_sessions() -> dict[str, Any]:
+        return {"sessions": store.list_sessions()}
 
     @app.get("/api/sessions/{session_id}")
     def get_session(session_id: str) -> dict[str, Any]:
@@ -166,8 +172,8 @@ def create_app(db_path: str | Path | None = None):
         return {"session_id": session_id, "files": files}
 
     @app.get("/api/sessions/{session_id}/file")
-    def artifact_file(session_id: str, path: str):
-        from fastapi.responses import FileResponse
+    def artifact_file(session_id: str, path: str, request: Request):
+        from fastapi.responses import FileResponse, StreamingResponse
 
         if not store.get(session_id):
             raise HTTPException(status_code=404, detail="session not found")
@@ -178,7 +184,43 @@ def create_app(db_path: str | Path | None = None):
             raise HTTPException(status_code=403, detail="file is outside session scope")
         if not candidate.is_file():
             raise HTTPException(status_code=404, detail="file not found")
-        return FileResponse(candidate)
+        media_type = mimetypes.guess_type(candidate.name)[0] or "application/octet-stream"
+        range_header = request.headers.get("range")
+        if not range_header:
+            return FileResponse(candidate, media_type=media_type, headers={"Accept-Ranges": "bytes", "Content-Disposition": "inline"})
+        try:
+            unit, value = range_header.split("=", 1)
+            if unit.strip().lower() != "bytes":
+                raise ValueError
+            start_text, end_text = value.split(",", 1)[0].split("-", 1)
+            size = candidate.stat().st_size
+            if start_text:
+                start = int(start_text)
+                end = int(end_text) if end_text else size - 1
+            else:
+                suffix = int(end_text)
+                start, end = max(0, size - suffix), size - 1
+            if start < 0 or start >= size or end < start:
+                raise ValueError
+            end = min(end, size - 1)
+        except (ValueError, IndexError):
+            return FileResponse(candidate, status_code=416, headers={"Content-Range": f"bytes */{candidate.stat().st_size}"})
+
+        length = end - start + 1
+        def read_range():
+            with candidate.open("rb") as stream:
+                stream.seek(start)
+                remaining = length
+                while remaining:
+                    chunk = stream.read(min(1024 * 1024, remaining))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+                    yield chunk
+        return StreamingResponse(read_range(), status_code=206, media_type=media_type, headers={
+            "Accept-Ranges": "bytes", "Content-Range": f"bytes {start}-{end}/{candidate.stat().st_size}",
+            "Content-Length": str(length), "Content-Disposition": "inline",
+        })
 
     return app
 

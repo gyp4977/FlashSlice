@@ -33,3 +33,13 @@ def test_api_session_includes_message_history_and_empty_plan(tmp_path):
     loaded = client.get(f"/api/sessions/{session_id}").json()
     assert loaded["messages"] == []
     assert loaded["edit_plan"] is None
+
+
+def test_api_lists_sessions_and_supports_video_range(tmp_path):
+    client = TestClient(create_app(tmp_path / "flashslice.db"))
+    session_id = client.post("/api/sessions").json()["session_id"]
+    uploaded = client.post(f"/api/sessions/{session_id}/media", files={"file": ("match.mp4", b"0123456789", "video/mp4")})
+    response = client.get(f"/api/sessions/{session_id}/file", params={"path": uploaded.json()["path"]}, headers={"Range": "bytes=2-5"})
+    assert response.status_code == 206
+    assert response.content == b"2345"
+    assert client.get("/api/sessions").json()["sessions"][0]["session_id"] == session_id

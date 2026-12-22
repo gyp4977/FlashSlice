@@ -86,6 +86,13 @@ class SessionStore:
             row = connection.execute("SELECT * FROM sessions WHERE session_id = ?", (session_id,)).fetchone()
         return dict(row) if row else None
 
+    def list_sessions(self, limit: int = 50) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM sessions ORDER BY updated_at DESC, created_at DESC, rowid DESC LIMIT ?", (max(1, min(limit, 200)),)
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def update(self, session_id: str, *, status: str | None = None, user_request: str | None = None,
                media_path: str | None = None, final_text: str | None = None, error: str | None = None) -> None:
         fields: list[str] = []
