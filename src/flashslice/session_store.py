@@ -33,6 +33,7 @@ class SessionStore:
                 """
                 CREATE TABLE IF NOT EXISTS sessions (
                     session_id TEXT PRIMARY KEY,
+                    name TEXT,
                     status TEXT NOT NULL,
                     user_request TEXT,
                     media_path TEXT,
@@ -65,19 +66,21 @@ class SessionStore:
             columns = {row[1] for row in connection.execute("PRAGMA table_info(sessions)").fetchall()}
             if "media_path" not in columns:
                 connection.execute("ALTER TABLE sessions ADD COLUMN media_path TEXT")
+            if "name" not in columns:
+                connection.execute("ALTER TABLE sessions ADD COLUMN name TEXT")
 
     @staticmethod
     def new_id() -> str:
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         return f"session_{stamp}_{secrets.token_hex(3)}"
 
-    def create(self, user_request: str | None = None) -> dict[str, Any]:
+    def create(self, user_request: str | None = None, name: str | None = None) -> dict[str, Any]:
         session_id = self.new_id()
         now = utc_now()
         with self._connect() as connection:
             connection.execute(
-                "INSERT INTO sessions(session_id,status,user_request,created_at,updated_at) VALUES(?,?,?,?,?)",
-                (session_id, "created", user_request, now, now),
+                "INSERT INTO sessions(session_id,name,status,user_request,created_at,updated_at) VALUES(?,?,?,?,?,?)",
+                (session_id, name or "新建会话", "created", user_request, now, now),
             )
         return self.get(session_id) or {"session_id": session_id, "status": "created"}
 
@@ -107,6 +110,16 @@ class SessionStore:
         values.extend([utc_now(), session_id])
         with self._connect() as connection:
             connection.execute(f"UPDATE sessions SET {', '.join(fields)} WHERE session_id = ?", values)
+
+    def rename(self, session_id: str, name: str) -> None:
+        with self._connect() as connection:
+            connection.execute("UPDATE sessions SET name = ?, updated_at = ? WHERE session_id = ?", (name, utc_now(), session_id))
+
+    def delete(self, session_id: str) -> None:
+        with self._connect() as connection:
+            connection.execute("DELETE FROM messages WHERE session_id = ?", (session_id,))
+            connection.execute("DELETE FROM tool_calls WHERE session_id = ?", (session_id,))
+            connection.execute("DELETE FROM sessions WHERE session_id = ?", (session_id,))
 
     def record_tool_call(self, session_id: str, tool_name: str, arguments: dict[str, Any],
                          result: Any = None, status: str = "completed") -> int:

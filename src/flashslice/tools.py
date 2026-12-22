@@ -95,13 +95,19 @@ def create_edit_plan_tool(arguments: dict[str, Any]) -> dict[str, Any]:
     normalized_segments = []
     for item in raw_segments:
         item = dict(item)
+        if "role" not in item and item.get("type"):
+            item["role"] = item.pop("type")
+        else:
+            item.pop("type", None)
         if "source_start" not in item:
             item["source_start"] = item.pop("start", item.pop("start_time", None))
         if "source_end" not in item:
             item["source_end"] = item.pop("end", item.pop("end_time", None))
         if item.get("source_start") is None or item.get("source_end") is None:
             raise ValueError("每个剪辑片段都必须包含 source_start/source_end 或 start/end")
-        normalized_segments.append(item)
+        if isinstance(item.get("event_ids"), str):
+            item["event_ids"] = [item["event_ids"]]
+        normalized_segments.append({key: value for key, value in item.items() if key in {"source_start", "source_end", "role", "event_ids", "speed"}})
     plan = EditPlan(
         source_video=arguments["source_video"],
         title=arguments.get("title", "FlashSlice edit"),

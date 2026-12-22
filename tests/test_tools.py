@@ -55,3 +55,17 @@ def test_create_edit_plan_accepts_model_start_end_fields(monkeypatch, tmp_path):
     assert result["plan"]["segments"][0]["source_start"] == 10
     assert result["plan"]["segments"][0]["source_end"] == 15
 
+
+def test_create_edit_plan_maps_model_type_to_role(monkeypatch, tmp_path):
+    from flashslice import tools
+    from flashslice.session import SessionContext
+
+    context = SessionContext.from_id("test_plan_type", work_base=tmp_path / "work", output_base=tmp_path / "outputs")
+    monkeypatch.setattr(tools, "_session", lambda arguments: context)
+    result = tools.create_edit_plan_tool({
+        "source_video": "match.mp4",
+        "segments": [{"start": 10, "end": 15, "type": "teamfight", "evidence": "kill feed"}],
+        "_session_id": "test_plan_type",
+    })
+    assert result["plan"]["segments"][0]["role"] == "teamfight"
+

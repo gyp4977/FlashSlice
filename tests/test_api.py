@@ -43,3 +43,14 @@ def test_api_lists_sessions_and_supports_video_range(tmp_path):
     assert response.status_code == 206
     assert response.content == b"2345"
     assert client.get("/api/sessions").json()["sessions"][0]["session_id"] == session_id
+
+
+def test_api_can_rename_and_delete_session(tmp_path):
+    client = TestClient(create_app(tmp_path / "flashslice.db"))
+    session_id = client.post("/api/sessions").json()["session_id"]
+    renamed = client.patch(f"/api/sessions/{session_id}", json={"name": "测试回放"})
+    assert renamed.status_code == 200
+    assert renamed.json()["name"] == "测试回放"
+    deleted = client.delete(f"/api/sessions/{session_id}")
+    assert deleted.status_code == 200
+    assert client.get(f"/api/sessions/{session_id}").status_code == 404

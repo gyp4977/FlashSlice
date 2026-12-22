@@ -4,6 +4,7 @@ import os
 import json
 import time
 import mimetypes
+import shutil
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,10 @@ class CreateSessionBody(BaseModel):
 class MessageBody(BaseModel):
     message: str
     max_steps: int = 12
+
+
+class RenameSessionBody(BaseModel):
+    name: str
 
 
 def create_app(db_path: str | Path | None = None):
@@ -73,6 +78,31 @@ def create_app(db_path: str | Path | None = None):
         ]
         session["edit_plan"] = plans[-1] if plans else None
         return session
+
+    @app.patch("/api/sessions/{session_id}")
+    def rename_session(session_id: str, body: RenameSessionBody) -> dict[str, Any]:
+        session = store.get(session_id)
+        if not session:
+            raise HTTPException(status_code=404, detail="session not found")
+        name = body.name.strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="session name cannot be empty")
+        store.rename(session_id, name[:80])
+        return store.get(session_id) or {"session_id": session_id, "name": name[:80]}
+
+    @app.delete("/api/sessions/{session_id}")
+    def delete_session(session_id: str) -> dict[str, Any]:
+        session = store.get(session_id)
+        if not session:
+            raise HTTPException(status_code=404, detail="session not found")
+        if session.get("status") in {"queued", "running"}:
+            raise HTTPException(status_code=409, detail="cannot delete a running session")
+        context = SessionContext.from_id(session_id)
+        store.delete(session_id)
+        for root in (context.work_root, context.output_root):
+            if root.exists():
+                shutil.rmtree(root, ignore_errors=True)
+        return {"session_id": session_id, "deleted": True}
 
     @app.post("/api/sessions/{session_id}/media")
     async def upload_media(session_id: str, file: UploadFile = File(...)) -> dict[str, Any]:
