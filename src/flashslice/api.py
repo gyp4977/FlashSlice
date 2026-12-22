@@ -168,6 +168,7 @@ def create_app(db_path: str | Path | None = None):
     def run_agent(session_id: str, message: str, max_steps: int) -> None:
         store.update(session_id, status="running", user_request=message, error="")
         log_path = SessionContext.from_id(session_id).work_root / "logs" / "agent_events.jsonl"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
 
         def write_log(payload: dict[str, Any]) -> None:
             safe = dict(payload)

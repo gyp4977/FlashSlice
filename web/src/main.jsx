@@ -84,7 +84,9 @@ function App() {
       if (session?.session_id === item.session_id) {
         const remaining = sessions.filter(row => row.session_id !== item.session_id)
         if (remaining[0]) await selectSession(remaining[0].session_id)
-        else await createSession()
+        else {
+          setSession(null); setVideo(null); setSourceUrl(''); setMessages([]); setEvents([]); setPlan(null); setRenderedVideo('')
+        }
       }
     } catch (err) { setError(err.message) }
   }

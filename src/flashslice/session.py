@@ -29,8 +29,6 @@ class SessionContext:
         if not session_id or any(char in session_id for char in ("/", "\\", "..")):
             raise ValueError("invalid session_id")
         context = cls(session_id=session_id, work_root=Path(work_base) / session_id, output_root=Path(output_base) / session_id)
-        for path in (context.work_root / "frames", context.work_root / "plans", context.work_root / "logs", context.output_root):
-            path.mkdir(parents=True, exist_ok=True)
         return context
 
     def frame_dir(self, name: str) -> Path:
@@ -39,8 +37,11 @@ class SessionContext:
         return path
 
     def plan_path(self, name: str = "edit_plan.json") -> Path:
-        return self.work_root / "plans" / name
+        path = self.work_root / "plans" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        return path
 
     def output_path(self, name: str = "result.mp4") -> Path:
+        self.output_root.mkdir(parents=True, exist_ok=True)
         return self.output_root / name
 

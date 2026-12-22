@@ -69,3 +69,10 @@ def test_create_edit_plan_maps_model_type_to_role(monkeypatch, tmp_path):
     })
     assert result["plan"]["segments"][0]["role"] == "teamfight"
 
+
+def test_session_context_read_does_not_create_orphan_directories(tmp_path):
+    from flashslice.session import SessionContext
+    context = SessionContext.from_id("read_only", work_base=tmp_path / "work", output_base=tmp_path / "outputs")
+    assert not context.work_root.exists()
+    assert not context.output_root.exists()
+
