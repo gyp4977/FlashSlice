@@ -76,3 +76,13 @@ def test_session_context_read_does_not_create_orphan_directories(tmp_path):
     assert not context.work_root.exists()
     assert not context.output_root.exists()
 
+
+def test_plan_and_render_paths_use_canonical_session_directories(monkeypatch, tmp_path):
+    from pathlib import Path
+    from flashslice import tools
+    from flashslice.session import SessionContext
+    context = SessionContext.from_id("canonical_paths", work_base=tmp_path / "work", output_base=tmp_path / "outputs")
+    monkeypatch.setattr(tools, "_session", lambda arguments: context)
+    plan = tools.create_edit_plan_tool({"source_video": "match.mp4", "plan_path": str(context.work_root / "plan" / "custom.json"), "segments": [{"start": 1, "end": 3}], "_session_id": "canonical_paths"})
+    assert Path(plan["plan_path"]).parent.name == "plans"
+

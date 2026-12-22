@@ -19,7 +19,7 @@ def probe_video_tool(arguments: dict[str, Any]) -> dict[str, Any]:
 
 def storyboard_tool(arguments: dict[str, Any]) -> dict[str, Any]:
     session = _session(arguments)
-    output_dir = _scoped_path(arguments.get("output_dir"), session, session.frame_dir("storyboard"))
+    output_dir = session.frame_dir("storyboard")
     paths = extract_storyboard(arguments["video_path"], output_dir, int(arguments.get("count", 12)))
     return {"ok": True, "frames": paths}
 
@@ -31,7 +31,7 @@ def inspect_frames_tool(arguments: dict[str, Any]) -> dict[str, Any]:
     if not times:
         raise ValueError("inspect_frames 需要 times")
     session = _session(arguments)
-    output_dir = _scoped_path(arguments.get("output_dir"), session, session.frame_dir("inspect_frames"))
+    output_dir = session.frame_dir("inspect_frames")
     frames = extract_frames_at_times(video_path, times, output_dir)
     for frame in frames:
         frame["data_url"] = image_file_to_data_url(frame["path"])
@@ -61,7 +61,7 @@ def refine_event_window_tool(arguments: dict[str, Any]) -> dict[str, Any]:
     result = inspect_frames_tool({
         "video_path": video_path,
         "times": times,
-        "output_dir": _scoped_path(arguments.get("output_dir"), session, session.frame_dir("refine_events")),
+        "output_dir": str(session.frame_dir("refine_events")),
         "_session_id": session.session_id,
     })
     result["window"] = {"start": start, "end": end, "interval": interval}
@@ -119,7 +119,8 @@ def create_edit_plan_tool(arguments: dict[str, Any]) -> dict[str, Any]:
         audio=arguments.get("audio", {}),
         metadata=arguments.get("metadata", {}),
     )
-    path = _scoped_path(arguments.get("plan_path"), session, session.plan_path())
+    plan_name = Path(arguments.get("plan_path") or "edit_plan.json").name
+    path = session.plan_path(plan_name)
     plan.save(path)
     return {"ok": True, "plan_path": str(path.resolve()), "plan": plan.to_dict()}
 
@@ -129,7 +130,8 @@ def render_tool(arguments: dict[str, Any]) -> dict[str, Any]:
 
     session = _session(arguments)
     plan = EditPlan.load(arguments["plan_path"])
-    output = _scoped_path(arguments.get("output_path"), session, session.output_path())
+    output_name = Path(arguments.get("output_path") or "result.mp4").name
+    output = session.output_path(output_name)
     result = FFmpegRenderer().render(plan, output)
     return asdict(result)
 
