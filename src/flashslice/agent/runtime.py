@@ -41,7 +41,7 @@ class ToolCallingAgent:
     def _completion_needs(user_request: str) -> tuple[bool, bool]:
         text = user_request.lower()
         read_only = any(word in text for word in ("只检查", "只读取", "不要剪辑", "不剪辑", "仅查看"))
-        plan_words = ("剪辑", "精彩", "高光", "团战", "片段", "editplan", "edit plan", "剪辑计划", "分析视频")
+        plan_words = ("剪辑", "精彩", "高光", "团战", "战斗", "击杀", "五杀", "片段", "事件", "editplan", "edit plan", "剪辑计划", "分析视频", "分析当前")
         render_words = ("成片", "输出视频", "生成视频", "渲染", "导出", "mp4", "剪出来")
         return (not read_only and any(word in text for word in plan_words),
                 not read_only and any(word in text for word in render_words))

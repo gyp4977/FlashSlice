@@ -211,8 +211,26 @@ def create_app(db_path: str | Path | None = None):
             raise HTTPException(status_code=409, detail="session is already running")
         media_path = session.get("media_path")
         message = body.message
+        prior_messages = store.list_messages(session_id)
+        prior_calls = store.list_tool_calls(session_id)
+        follow_up_words = ("确认", "继续", "开始", "执行", "好的", "可以", "按这个", "生成")
+        is_follow_up = any(word in body.message.strip() for word in follow_up_words) and bool(prior_messages)
+        if is_follow_up:
+            previous_user = next((item["content"] for item in reversed(prior_messages) if item.get("role") == "user"), "")
+            completed = ", ".join(call.get("tool_name", "") for call in prior_calls) or "暂无"
+            message = (
+                "这是上一次视频剪辑任务的继续执行，不是一个全新的任务。\n"
+                f"原始用户需求：{previous_user}\n"
+                f"上一轮已经完成的工具：{completed}\n"
+                f"用户最新回复：{body.message}\n"
+                "请保留上一轮上下文，不要重复 probe_video 或 detect_wangzhe_events。"
+                "请从未完成阶段继续，完成视觉证据判断、create_edit_plan，并在原始需求要求成片时调用 render_video。"
+            )
         if media_path:
-            message = f"当前会话上传的视频路径是：{media_path}\n用户需求：{body.message}"
+            if is_follow_up:
+                message = f"当前会话上传的视频路径是：{media_path}\n{message}"
+            else:
+                message = f"当前会话上传的视频路径是：{media_path}\n用户需求：{body.message}"
         store.record_message(session_id, "user", body.message)
         store.update(session_id, status="queued", user_request=message, error="")
         executor.submit(run_agent, session_id, message, body.max_steps)

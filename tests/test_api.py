@@ -62,3 +62,18 @@ def test_api_returns_agent_logs_file(tmp_path):
     loaded = client.get(f"/api/sessions/{session_id}/logs")
     assert loaded.status_code == 200
     assert loaded.json()["logs"] == []
+
+
+def test_api_builds_context_for_confirmation_follow_up(tmp_path, monkeypatch):
+    client = TestClient(create_app(tmp_path / "flashslice.db"))
+    session_id = client.post("/api/sessions").json()["session_id"]
+    from flashslice.api import SessionStore
+    store = SessionStore(tmp_path / "flashslice.db")
+    store.record_message(session_id, "user", "分析当前视频找出精彩击杀")
+    store.record_tool_call(session_id, "probe_video", {}, {"ok": True})
+    captured = {}
+    monkeypatch.setattr("flashslice.api.ThreadPoolExecutor.submit", lambda self, fn, *args: captured.update(message=args[1]))
+    response = client.post(f"/api/sessions/{session_id}/messages", json={"message": "确认继续"})
+    assert response.status_code == 200
+    assert "原始用户需求" in captured["message"]
+    assert "不要重复 probe_video" in captured["message"]
