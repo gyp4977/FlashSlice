@@ -12,7 +12,7 @@ async function api(path, options = {}) {
 }
 
 function ToolRow({ item }) {
-  return <div className="tool-row"><CheckCircle2 size={15} /><div><b>{item.tool_name}</b><span>{item.status} · {new Date(item.created_at).toLocaleTimeString()}</span></div><small>已完成</small></div>
+  return <div className="tool-row"><CheckCircle2 size={15} /><div><b>{item.label || item.tool_name}</b><span>{item.status} · {new Date(item.created_at).toLocaleTimeString()}</span><p>{item.summary || '工具已返回结果'}</p></div><small>已完成</small></div>
 }
 
 function PlanPreview({ plan }) {

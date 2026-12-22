@@ -37,6 +37,51 @@ class RenameSessionBody(BaseModel):
     name: str
 
 
+TOOL_LABELS = {
+    "probe_video": "读取视频信息",
+    "extract_storyboard": "抽取关键帧",
+    "inspect_frames": "检查视频画面",
+    "detect_wangzhe_events": "检测王者荣耀事件候选",
+    "refine_event_window": "密集复核事件区间",
+    "create_edit_plan": "生成剪辑计划",
+    "render_video": "渲染成片",
+}
+
+
+def summarize_tool_call(tool_name: str, result: Any, status: str) -> str:
+    if status != "completed":
+        return "工具调用未完成"
+    if not isinstance(result, dict):
+        return "工具已返回结果"
+    if tool_name == "probe_video":
+        duration = result.get("duration")
+        resolution = result.get("resolution") or f"{result.get('width', '?')}×{result.get('height', '?')}"
+        return f"读取到时长 {float(duration):.1f} 秒，分辨率 {resolution}，准备进入事件分析" if duration else "已读取视频基础信息"
+    if tool_name == "detect_wangzhe_events":
+        return f"发现 {len(result.get('events') or [])} 个音频反应候选，状态为 {result.get('status', 'unknown')}，等待视觉复核"
+    if tool_name in {"extract_storyboard", "inspect_frames"}:
+        frames = result.get("frames") or result.get("images") or []
+        return f"处理了 {len(frames)} 张关键帧，已发送给视觉模型检查"
+    if tool_name == "refine_event_window":
+        events = result.get("events") or result.get("candidates") or []
+        return f"复核区间得到 {len(events)} 个视觉事件候选"
+    if tool_name == "create_edit_plan":
+        plan = result.get("plan") if isinstance(result.get("plan"), dict) else result
+        return f"生成计划“{plan.get('title', '未命名')}”，包含 {len(plan.get('segments') or [])} 个剪辑片段"
+    if tool_name == "render_video":
+        duration = result.get("duration")
+        return f"渲染{'成功' if result.get('ok', True) else '失败'}，输出时长 {float(duration):.1f} 秒" if duration else "已完成视频渲染"
+    return "工具已返回结果"
+
+
+def decorate_tool_calls(calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        {**call, "label": TOOL_LABELS.get(call.get("tool_name"), call.get("tool_name", "工具调用")),
+         "summary": summarize_tool_call(call.get("tool_name", ""), call.get("result"), call.get("status", ""))}
+        for call in calls
+    ]
+
+
 def create_app(db_path: str | Path | None = None):
     try:
         from fastapi import FastAPI, HTTPException
@@ -67,7 +112,7 @@ def create_app(db_path: str | Path | None = None):
         session = store.get(session_id)
         if not session:
             raise HTTPException(status_code=404, detail="session not found")
-        session["tool_calls"] = store.list_tool_calls(session_id)
+        session["tool_calls"] = decorate_tool_calls(store.list_tool_calls(session_id))
         session["messages"] = store.list_messages(session_id)
         plans = [
             call.get("result", {}).get("plan")
@@ -122,6 +167,16 @@ def create_app(db_path: str | Path | None = None):
 
     def run_agent(session_id: str, message: str, max_steps: int) -> None:
         store.update(session_id, status="running", user_request=message, error="")
+        log_path = SessionContext.from_id(session_id).work_root / "logs" / "agent_events.jsonl"
+
+        def write_log(payload: dict[str, Any]) -> None:
+            safe = dict(payload)
+            if isinstance(safe.get("result"), dict):
+                safe["result"] = {key: value for key, value in safe["result"].items() if key != "vision_images"}
+            with log_path.open("a", encoding="utf-8") as output:
+                output.write(json.dumps(safe, ensure_ascii=False, default=str) + "\n")
+
+        write_log({"type": "agent_started", "message": message, "max_steps": max_steps})
 
         def on_event(event: dict[str, Any]) -> None:
             if event.get("type") == "tool_call":
@@ -129,6 +184,7 @@ def create_app(db_path: str | Path | None = None):
                 if isinstance(result, dict) and "vision_images" in result:
                     result = {key: value for key, value in result.items() if key != "vision_images"}
                 store.record_tool_call(session_id, event["name"], event.get("arguments", {}), result, event.get("status", "completed"))
+                write_log({**event, "result": result, "summary": summarize_tool_call(event["name"], result, event.get("status", "completed"))})
 
         try:
             settings = ModelSettings.from_env()
@@ -139,8 +195,10 @@ def create_app(db_path: str | Path | None = None):
             final_text = final_messages[-1]["content"] if final_messages else ""
             if final_text:
                 store.record_message(session_id, "assistant", final_text)
+            write_log({"type": "agent_completed", "message": "Agent 已完成本次任务"})
             store.update(session_id, status="completed", final_text=final_text, error="")
         except Exception as error:  # noqa: BLE001
+            write_log({"type": "agent_error", "error": str(error)})
             store.update(session_id, status="failed", error=str(error))
 
     @app.post("/api/sessions/{session_id}/messages")
@@ -163,7 +221,21 @@ def create_app(db_path: str | Path | None = None):
     def session_events(session_id: str) -> dict[str, Any]:
         if not store.get(session_id):
             raise HTTPException(status_code=404, detail="session not found")
-        return {"session_id": session_id, "events": store.list_tool_calls(session_id)}
+        return {"session_id": session_id, "events": decorate_tool_calls(store.list_tool_calls(session_id))}
+
+    @app.get("/api/sessions/{session_id}/logs")
+    def session_logs(session_id: str) -> dict[str, Any]:
+        if not store.get(session_id):
+            raise HTTPException(status_code=404, detail="session not found")
+        log_path = SessionContext.from_id(session_id).work_root / "logs" / "agent_events.jsonl"
+        entries = []
+        if log_path.is_file():
+            for line in log_path.read_text(encoding="utf-8").splitlines():
+                try:
+                    entries.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+        return {"session_id": session_id, "logs": entries}
 
     @app.get("/api/sessions/{session_id}/stream")
     def stream_session(session_id: str):
@@ -177,7 +249,7 @@ def create_app(db_path: str | Path | None = None):
             deadline = time.monotonic() + 3600
             while time.monotonic() < deadline:
                 session = store.get(session_id)
-                calls = store.list_tool_calls(session_id)
+                calls = decorate_tool_calls(store.list_tool_calls(session_id))
                 for event in calls[sent:]:
                     yield f"event: tool_call\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
                 sent = len(calls)

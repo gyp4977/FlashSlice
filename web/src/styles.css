@@ -23,3 +23,13 @@ html, body, #root { height: 100%; overflow: hidden; }
 .chat-scroll { padding-top: 20px; padding-bottom: 18px; }
 .composer { margin-bottom: 16px; }
 .workbench { min-height: 0; }
+/* Conversation header and execution trace refinements */
+.sidebar-head { flex-direction: column; align-items: stretch; gap: 10px; }
+.sidebar .new-session { width: 100%; justify-content: center; margin: 0; white-space: nowrap; }
+.session-item { padding: 8px 6px; gap: 7px; }
+.session-actions { flex-direction: row; width: 42px; }
+.session-actions button { width: 20px; height: 20px; display: grid; place-items: center; }
+.tool-row { align-items: flex-start; padding: 9px 0; }
+.tool-row div { flex: 1; }
+.tool-row p { margin: 3px 0 0; color: #68776e; font-size: 9px; line-height: 1.45; white-space: normal; }
+.tool-row small { white-space: nowrap; }

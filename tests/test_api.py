@@ -54,3 +54,11 @@ def test_api_can_rename_and_delete_session(tmp_path):
     deleted = client.delete(f"/api/sessions/{session_id}")
     assert deleted.status_code == 200
     assert client.get(f"/api/sessions/{session_id}").status_code == 404
+
+
+def test_api_returns_agent_logs_file(tmp_path):
+    client = TestClient(create_app(tmp_path / "flashslice.db"))
+    session_id = client.post("/api/sessions").json()["session_id"]
+    loaded = client.get(f"/api/sessions/{session_id}/logs")
+    assert loaded.status_code == 200
+    assert loaded.json()["logs"] == []
